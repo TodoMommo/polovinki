@@ -106,6 +106,7 @@ h1{font-family:var(--serif);font-style:italic;font-weight:400;font-size:clamp(28
 #final.on{display:block}
 .slot{position:absolute;top:9vh;left:50%;transform:translateX(-50%);width:min(300px,70vw);height:14px;border-radius:7px;background:var(--ink);z-index:3;transition:opacity .5s}
 .slot span{position:absolute;left:0;right:0;bottom:24px;text-align:center;font-size:13px;color:var(--muted)}
+.slot,.out{pointer-events:none}
 .out{position:absolute;top:calc(9vh + 7px);left:50%;transform:translateX(-50%);width:min(240px,54vw);height:calc(91vh - 7px);overflow:hidden;z-index:2}
 .out img{display:block;width:100%;transform:translateY(-101%)}
 .out.run img{animation:feed 4.4s steps(40,end) forwards}
@@ -678,7 +679,7 @@ async function shootTogether(my){
 }
 async function finish(st){
   const c = document.createElement('canvas'); drawStrip(c, { ...st, c: [], date: todayStr() }, 2);
-  finalBlob = await new Promise(r => c.toBlob(r, 'image/jpeg', .93)); const url = URL.createObjectURL(finalBlob);
+  finalBlob = await new Promise(r => c.toBlob(r, 'image/jpeg', .93)); const url = c.toDataURL('image/jpeg', .93); finalUrl = url;
   const pi = $('#printImg'), bi = $('#bigImg'); pi.src = url; bi.src = url;
   await Promise.all([pi.decode().catch(() => {}), bi.decode().catch(() => {})]);
   const f = $('#final'), out = $('#out'), slot = $('#slot'), done = $('#done'), wrap = $('#bigwrap');
@@ -694,11 +695,23 @@ async function finish(st){
   if (my !== token) return;
   done.classList.add('taped'); beep(520, .06, .04); setTimeout(() => beep(620, .06, .04), 140);
 }
+let finalUrl = '';
+// встроенные браузеры (Telegram, Instagram) не умеют ни «Поделиться» с файлом, ни скачивание — показываем фото для долгого нажатия
+function showSaveHelp(){
+  let o = $('#saveHelp');
+  if (!o){ o = document.createElement('div'); o.id = 'saveHelp'; o.style.cssText = 'position:fixed;inset:0;z-index:50;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;text-align:center';
+    o.innerHTML = `<p style="font-family:var(--serif);font-style:italic;font-size:24px;line-height:1.25;max-width:340px">Нажми на фото и подержи, потом «Сохранить в Фото»</p><img id="saveHelpImg" alt="полоска" style="max-height:62vh;max-width:86vw;-webkit-touch-callout:default;user-select:auto"><p class="small" style="max-width:320px">Если меню не появилось, просто сделай скриншот.</p><button class="link" id="saveHelpClose">закрыть</button>`;
+    document.body.appendChild(o); $('#saveHelpClose').onclick = () => o.remove(); }
+  $('#saveHelpImg').src = finalUrl;
+}
 $('#saveBtn').onclick = async () => {
   const f = new File([finalBlob], 'dve-polovinki.jpg', { type: 'image/jpeg' });
-  if (touch() && navigator.canShare && navigator.canShare({ files: [f] })){ try{ await navigator.share({ files: [f] }); return; }catch(e){ if (e && e.name === 'AbortError') return; } }
+  if (touch()){
+    if (navigator.canShare && navigator.canShare({ files: [f] })){ try{ await navigator.share({ files: [f] }); return; }catch(e){ if (e && e.name === 'AbortError') return; } }
+    showSaveHelp(); return;
+  }
   const a = document.createElement('a'); a.href = URL.createObjectURL(finalBlob); a.download = 'dve-polovinki.jpg'; document.body.appendChild(a); a.click(); a.remove(); };
-$('#againBtn').onclick = () => { $('#final').classList.remove('on'); showHome(); };
+$('#againBtn').onclick = () => { if (!confirm('Начать заново? Эта полоска пропадёт, если её не сохранить.')) return; $('#final').classList.remove('on'); showHome(); };
 if (touch()) $('#saveBtn').textContent = 'Сохранить или отправить';
 try{
   if (!touch() && navigator.canShare && navigator.canShare({ files: [new File([new Blob(['a'])], 'a.png', { type: 'image/png' })] })){
