@@ -699,7 +699,7 @@ $('#saveBtn').onclick = async () => {
   if (touch() && navigator.canShare && navigator.canShare({ files: [f] })){ try{ await navigator.share({ files: [f] }); return; }catch(e){ if (e && e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(finalBlob); a.download = 'dve-polovinki.jpg'; document.body.appendChild(a); a.click(); a.remove(); };
 $('#againBtn').onclick = () => { $('#final').classList.remove('on'); showHome(); };
-if (touch()) $('#saveBtn').textContent = 'Сохранить в фото';
+if (touch()) $('#saveBtn').textContent = 'Сохранить или отправить';
 try{
   if (!touch() && navigator.canShare && navigator.canShare({ files: [new File([new Blob(['a'])], 'a.png', { type: 'image/png' })] })){
     const sb = $('#shareBtn'); sb.style.display = '';
