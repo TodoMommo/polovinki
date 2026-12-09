@@ -179,7 +179,7 @@ h1{font-family:var(--serif);font-style:italic;font-weight:400;font-size:clamp(28
 'use strict';
 const $ = s => document.querySelector(s);
 const PREP = 4800;
-const CW = 480, CH = 360, LW = 224, LH = 168, PW = 480, PH = 360;
+const CW = 480, CH = 360, LW = 224, LH = 168, PW = 480, PH = 360, CAPW = 800, CAPH = 600, ROWS = 2;
 const LAY = { pad: 44, gap: 18, top: 58, CW, CH, foot: 280 };
 const RW = CW * 2 + LAY.gap, RH = CH;
 const SW = LAY.pad * 2 + CW * 2 + LAY.gap, SH = LAY.top + CH * 4 + LAY.gap * 3 + LAY.foot;
@@ -188,6 +188,7 @@ const SW = LAY.pad * 2 + CW * 2 + LAY.gap, SH = LAY.top + CH * 4 + LAY.gap * 3 +
 const T = {
   brand:'две половинки', us:'ты и я',
   homeH:'Фотобудка<br>на двоих',
+  reviewH:'Проверь кадры', reviewP:'Если кадр не понравился, его можно переснять.', print:'Печатать', redo:'переснять', redoOne:'переснять кадр:',
   together:'Вместе', apart:'Порознь', hintA:'Сначала снимаешь ты и отправляешь файл. Второй человек открывает его здесь и доснимает свою половину.',
   getH:'Тебе прислали<br>половинку', getStep1:'В Telegram нажми на файл polovinka.txt → «Поделиться» → «Сохранить в Файлы».', getStep2:'Нажми кнопку ниже и выбери этот файл.', pageLink:'скопировать ссылку для неё',
   invite:'Пригласить', inviteCopied:'Ссылка скопирована', inviteText:'пойдём в фотобудку ♡', shootFirst:'или снять первым самому',
@@ -277,7 +278,7 @@ function process(c, fid, o = {}){
   }
   x.putImageData(im, 0, 0);
   if (F.glow){ const B = blurInto(c, 16, 'g' + w); x.save(); x.globalCompositeOperation = 'screen'; x.globalAlpha = F.glow; x.drawImage(B, 0, 0); x.restore(); }
-  const sharp = o.mini ? 0 : (F.sharp || 0), gr = o.mini ? 0 : (F.grain || 0) * 22, V = F.vig ? vigArr(w, h, F.vig) : null;
+  const sharp = o.mini ? 0 : (F.sharp || 0), gr = (o.mini || o.final) ? 0 : (F.grain || 0) * 22, V = F.vig ? vigArr(w, h, F.vig) : null;
   if (sharp || gr || V){
     im = x.getImageData(0, 0, w, h); d = im.data;
     const bd = sharp ? ctxOf(blurInto(c, 2, 's' + w)).getImageData(0, 0, w, h).data : null;
@@ -289,6 +290,12 @@ function process(c, fid, o = {}){
       d[i] = r; d[i + 1] = g; d[i + 2] = b;
     }
     x.putImageData(im, 0, 0);
+  }
+  if (o.final && F.grain){
+    const gw = Math.max(8, w >> 1), gh = Math.max(8, h >> 1), N = scr('grain', gw, gh), nx = ctxOf(N), ni = nx.createImageData(gw, gh), nd = ni.data, amp = 60 + F.grain * 160;
+    for (let i = 0; i < nd.length; i += 4){ const v = 128 + (Math.random() + Math.random() + Math.random() - 1.5) * amp; nd[i] = nd[i + 1] = nd[i + 2] = v; nd[i + 3] = 255; }
+    nx.putImageData(ni, 0, 0);
+    x.save(); x.globalCompositeOperation = 'overlay'; x.globalAlpha = .12 + F.grain * .4; x.imageSmoothingQuality = 'high'; x.drawImage(N, 0, 0, w, h); x.restore();
   }
   if (F.stamp && !o.mini){
     const n = new Date(), p2 = v => String(v).padStart(2, '0');
@@ -356,9 +363,9 @@ function paintPattern(x, th){
     for (let k = 0; k < 6; k++){ x.rotate(Math.PI / 3); x.beginPath(); x.ellipse(0, -s * .9, s * .42, s * .72, 0, 0, 7); x.fill(); x.stroke(); }
     x.fillStyle = '#f2c24b'; x.beginPath(); x.arc(0, 0, s * .42, 0, 7); x.fill(); x.restore(); } }
 }
-function drawStrip(cv, st){
+function drawStrip(cv, st, S = 1){
   const th = THEMES[st.frame] || THEMES.classic;
-  cv.width = SW; cv.height = SH; const x = cv.getContext('2d');
+  cv.width = SW * S; cv.height = SH * S; const x = cv.getContext('2d'); x.setTransform(S, 0, 0, S, 0, 0);
   const g = x.createLinearGradient(0, 0, 0, SH); g.addColorStop(0, th.bg[0]); g.addColorStop(1, th.bg[1]); x.fillStyle = g; x.fillRect(0, 0, SW, SH);
   paintPattern(x, th);
   x.fillStyle = noisePat(x); x.globalAlpha = th.dark ? .6 : 1; x.fillRect(0, 0, SW, SH); x.globalAlpha = 1;
@@ -391,7 +398,7 @@ function drawStrip(cv, st){
   x.textAlign = 'center'; x.fillStyle = ink;
   x.font = '800 21px Onest, system-ui, sans-serif'; try{ x.letterSpacing = '9px'; }catch(_){}
   x.fillText(T.brand.toUpperCase(), cx + 4, y0 + 106); try{ x.letterSpacing = '0px'; }catch(_){}
-  x.font = "700 66px Caveat, 'Segoe Script', cursive"; x.fillText(st.n || T.us, cx, y0 + 186);
+  { const txt = st.n || T.us; let fs = 66; x.font = `700 ${fs}px Caveat, 'Segoe Script', cursive`; while (fs > 30 && x.measureText(txt).width > SW - 170){ fs -= 2; x.font = `700 ${fs}px Caveat, 'Segoe Script', cursive`; } x.fillText(txt, cx, y0 + 186); }
   x.globalAlpha = .6; x.font = '700 18px Onest, system-ui, sans-serif'; try{ x.letterSpacing = '3px'; }catch(_){}
   x.fillText(st.date, cx, y0 + 252); try{ x.letterSpacing = '0px'; }catch(_){} x.globalAlpha = 1;
   [[cx - 190], [cx + 190]].forEach(([lx]) => { x.strokeStyle = th.line; x.globalAlpha = .6; x.lineWidth = 2; x.beginPath(); x.moveTo(lx - 70, y0 + 54); x.lineTo(lx + 70, y0 + 54); x.stroke(); x.globalAlpha = 1; });
@@ -402,13 +409,14 @@ const todayStr = () => new Date().toLocaleDateString('ru-RU');
 /* ================= ряд полоски: два кадра вплотную, общий фильтр ================= */
 const LINE = 3;
 async function composeRow(L, R, fid){
-  const c = document.createElement('canvas'); c.width = RW; c.height = RH; const x = c.getContext('2d'), hw = (RW - LINE) / 2;
-  const draw = (src, dx) => { const sw = src.width || src.naturalWidth, sh = src.height || src.naturalHeight, k = Math.max(hw / sw, RH / sh); x.imageSmoothingQuality = 'high'; x.drawImage(src, (sw - hw / k) / 2, (sh - RH / k) / 2, hw / k, RH / k, dx, 0, hw, RH); };
-  x.fillStyle = '#d6cdbf'; x.fillRect(0, 0, RW, RH);
-  if (L) draw(L, 0); if (R) draw(R, hw + LINE);
+  const W = RW * ROWS, H = RH * ROWS, G = LINE * ROWS;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), hw = (W - G) / 2;
+  const draw = (src, dx) => { const sw = src.width || src.naturalWidth, sh = src.height || src.naturalHeight, k = Math.max(hw / sw, RH / sh); x.imageSmoothingQuality = 'high'; x.drawImage(src, (sw - hw / k) / 2, (sh - H / k) / 2, hw / k, H / k, dx, 0, hw, H); };
+  x.fillStyle = '#d6cdbf'; x.fillRect(0, 0, W, H);
+  if (L) draw(L, 0); if (R) draw(R, hw + G);
   process(c, fid, { final: true });
-  if (!L) halfHeart(x, hw / 2, RH / 2, 1.3, 'rgba(255,255,255,.35)', 'rgba(255,255,255,.2)', 'rgba(255,255,255,.4)');
-  if (!R) halfHeart(x, hw + LINE + hw / 2, RH / 2, 1.3, 'rgba(255,255,255,.35)', 'rgba(255,255,255,.2)', 'rgba(255,255,255,.4)');
+  if (!L) halfHeart(x, hw / 2, H / 2, 1.3 * ROWS, 'rgba(255,255,255,.35)', 'rgba(255,255,255,.2)', 'rgba(255,255,255,.4)');
+  if (!R) halfHeart(x, hw + G + hw / 2, H / 2, 1.3 * ROWS, 'rgba(255,255,255,.35)', 'rgba(255,255,255,.2)', 'rgba(255,255,255,.4)');
   return c;
 }
 
@@ -469,7 +477,7 @@ function loop(ts){
   ctxOf(pv).drawImage(raw, 0, 0); process(pv, cfg.filter, { preview: true });
   if (view === 'check' && fcount % 4 === 0) minis.forEach(m => { ctxOf(m.c).drawImage(raw, 0, 0, m.c.width, m.c.height); process(m.c, m.id, { mini: true }); });
 }
-function grabRaw(){ const c = document.createElement('canvas'); c.width = CW; c.height = CH; drawMirror(ctxOf(c), video, CW, CH); return c; }
+function grabRaw(){ const c = document.createElement('canvas'); c.width = CAPW; c.height = CAPH; drawMirror(ctxOf(c), video, CAPW, CAPH); return c; }
 function grab(){ const c = document.createElement('canvas'); c.width = CW; c.height = CH; drawMirror(ctxOf(c), video, CW, CH); process(c, cfg.filter, { final: true }); return c; }
 
 /* ================= экраны ================= */
@@ -573,8 +581,8 @@ function showReady(keep){
        <div class="row"><button class="btn" id="send">${t('sendBack')}</button><button class="link" id="retake">${t('retake')}</button></div>`
     : `<h1>${t('readyH')}</h1><p class="sub">${t('readyP')}</p>
     <div class="row"><button class="btn" id="send">${t('sendFile')}</button><button class="link" id="retake">${t('retake')}</button></div>
-    <p class="small"><button class="link" id="linkBtn" style="font-size:12px">${t('pageLink')}</button></p>`);
-  $('#retake').onclick = goCheck;
+    ${retakeLinks()}<p class="small"><button class="link" id="linkBtn" style="font-size:12px">${t('pageLink')}</button></p>`);
+  $('#retake').onclick = goCheck; bindRetakes();
   $('#send').onclick = async () => {
     const f = new File([`Это половинка фотополоски ♡
 Открой ссылку и выбери этот файл:
@@ -603,32 +611,50 @@ async function fly(cv, row, col){
 function poseList(i){
   return `<ol class="plist">${activePrompts().map((p, k) => `<li class="${k < i ? 'ok' : k === i ? 'cur' : ''}"><b>${k < i ? '✓' : k + 1}</b>${esc(p)}</li>`).join('')}</ol>`;
 }
+async function shootPose(i, my){
+  const cnt = $('#count'), fl = $('#flashEl'), col = friend ? 1 : 0;
+  setLeft(`<h1>${i + 1} / 4</h1>${poseList(i)}`);
+  setSign(i, { bar: true, ref: true }); runBar(PREP);
+  await sleep(PREP - 3000); if (my !== token) return false;
+  for (let n = 3; n >= 1; n--){ cnt.innerHTML = `<b>${n}</b>`; beep(n === 1 ? 1175 : 880); await sleep(1000); if (my !== token){ cnt.innerHTML = ''; return false; } }
+  cnt.innerHTML = '';
+  fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); shutter();
+  const raw = grabRaw(); mineRaw[i] = raw;
+  if (!friend) smallPhotos[i] = raw.toDataURL('image/jpeg', .85).split(',')[1];
+  const rowP = composeRow(friend ? friendImgs[i] : raw, friend ? raw : null, cfg.filter);
+  await sleep(160);
+  await fly(raw, i, col); rows[i] = await rowP; redrawStrip();
+  await sleep(300);
+  return my === token;
+}
 async function startShoot(){
   const my = ++token; view = 'shoot'; mineC = []; smallPhotos = []; minis = [];
-  const col = friend ? 1 : 0, cnt = $('#count'), fl = $('#flashEl');
   setShooting(true); camFirst(false); window.scrollTo({ top: 0, behavior: 'smooth' });
   if (together()) return shootTogether(my);
   redrawStrip();
-  for (let i = 0; i < 4; i++){
-    if (my !== token) return;
-    setLeft(`<h1>${i + 1} / 4</h1>${poseList(i)}`);
-    setSign(i, { bar: true, ref: true }); runBar(PREP);
-    await sleep(PREP - 3000); if (my !== token) return;
-    for (let n = 3; n >= 1; n--){ cnt.innerHTML = `<b>${n}</b>`; beep(n === 1 ? 1175 : 880); await sleep(1000); if (my !== token) return; }
-    cnt.innerHTML = '';
-    fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); shutter();
-    const raw = grabRaw(); mineRaw[i] = raw;
-    if (!friend) smallPhotos.push(raw.toDataURL('image/jpeg', .82).split(',')[1]);
-    const rowP = composeRow(friend ? friendImgs[i] : raw, friend ? raw : null, cfg.filter);
-    await sleep(160);
-    await fly(raw, i, col); rows[i] = await rowP; redrawStrip();
-    await sleep(300);
-  }
+  for (let i = 0; i < 4; i++) if (!(await shootPose(i, my))) return;
+  setSign(-1); setShooting(false);
+  if (friend) showReview(); else { stopCam(); showReady(); }
+}
+function retakeLinks(){
+  return `<p class="small">${t('redoOne')} ${[0, 1, 2, 3].map(k => `<button class="link rt" data-i="${k}" style="font-size:13px;margin:0 4px">${k + 1}</button>`).join('')}</p>`;
+}
+function bindRetakes(){ document.querySelectorAll('.rt').forEach(b => b.onclick = () => retakeOne(+b.dataset.i)); }
+async function retakeOne(i){
+  const my = ++token; view = 'shoot'; ensureAudio();
+  try{ await startCam(); }catch(_){ return; }
   if (my !== token) return;
-  setLeft(`<h1>4 / 4</h1>${poseList(4)}`); setSign(-1);
-  setShooting(false); stopCam(); await sleep(700);
-  if (my !== token) return;
-  if (friend) finish({ frame: friend.k, rows: rows.slice(), n: friend.n }); else showReady();
+  glassOn(true); setShooting(true); camFirst(false); window.scrollTo({ top: 0, behavior: 'smooth' });
+  await sleep(500);
+  if (!(await shootPose(i, my))) return;
+  setSign(-1); setShooting(false);
+  if (friend) showReview(); else { stopCam(); showReady(); }
+}
+function showReview(){
+  view = 'review'; camFirst(false); setSign(-1);
+  setLeft(`<h1>${t('reviewH')}</h1><p class="sub">${t('reviewP')}</p>${retakeLinks()}<div class="row"><button class="btn" id="print">${t('print')}</button></div>`);
+  bindRetakes();
+  $('#print').onclick = async () => { stopCam(); await sleep(300); finish({ frame: friend.k, rows: rows.slice(), n: friend.n }); };
 }
 
 /* ================= финал: полоска выходит из щели ================= */
@@ -651,8 +677,8 @@ async function shootTogether(my){
   finish({ frame: cfg.frame, rows: rows.slice(), n: cfg.note });
 }
 async function finish(st){
-  const c = document.createElement('canvas'); drawStrip(c, { ...st, c: [], date: todayStr() });
-  const url = c.toDataURL('image/png'); finalBlob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const c = document.createElement('canvas'); drawStrip(c, { ...st, c: [], date: todayStr() }, 2);
+  finalBlob = await new Promise(r => c.toBlob(r, 'image/jpeg', .93)); const url = URL.createObjectURL(finalBlob);
   const pi = $('#printImg'), bi = $('#bigImg'); pi.src = url; bi.src = url;
   await Promise.all([pi.decode().catch(() => {}), bi.decode().catch(() => {})]);
   const f = $('#final'), out = $('#out'), slot = $('#slot'), done = $('#done'), wrap = $('#bigwrap');
@@ -669,15 +695,15 @@ async function finish(st){
   done.classList.add('taped'); beep(520, .06, .04); setTimeout(() => beep(620, .06, .04), 140);
 }
 $('#saveBtn').onclick = async () => {
-  const f = new File([finalBlob], 'dve-polovinki.png', { type: 'image/png' });
+  const f = new File([finalBlob], 'dve-polovinki.jpg', { type: 'image/jpeg' });
   if (touch() && navigator.canShare && navigator.canShare({ files: [f] })){ try{ await navigator.share({ files: [f] }); return; }catch(e){ if (e && e.name === 'AbortError') return; } }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(finalBlob); a.download = 'dve-polovinki.png'; document.body.appendChild(a); a.click(); a.remove(); };
+  const a = document.createElement('a'); a.href = URL.createObjectURL(finalBlob); a.download = 'dve-polovinki.jpg'; document.body.appendChild(a); a.click(); a.remove(); };
 $('#againBtn').onclick = () => { $('#final').classList.remove('on'); showHome(); };
 if (touch()) $('#saveBtn').textContent = 'Сохранить в фото';
 try{
   if (!touch() && navigator.canShare && navigator.canShare({ files: [new File([new Blob(['a'])], 'a.png', { type: 'image/png' })] })){
     const sb = $('#shareBtn'); sb.style.display = '';
-    sb.onclick = () => navigator.share({ files: [new File([finalBlob], 'dve-polovinki.png', { type: 'image/png' })] }).catch(() => {});
+    sb.onclick = () => navigator.share({ files: [new File([finalBlob], 'dve-polovinki.jpg', { type: 'image/jpeg' })] }).catch(() => {});
   }
 }catch(_){}
 
