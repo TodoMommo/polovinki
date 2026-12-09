@@ -181,6 +181,7 @@ const $ = s => document.querySelector(s);
 const PREP = 4800;
 const CW = 480, CH = 360, LW = 224, LH = 168, PW = 480, PH = 360;
 const LAY = { pad: 44, gap: 18, top: 58, CW, CH, foot: 280 };
+const RW = CW * 2 + LAY.gap, RH = CH;
 const SW = LAY.pad * 2 + CW * 2 + LAY.gap, SH = LAY.top + CH * 4 + LAY.gap * 3 + LAY.foot;
 
 /* ================= тексты ================= */
@@ -364,7 +365,18 @@ function drawStrip(cv, st){
   x.strokeStyle = th.line; x.lineWidth = 3.5; rrect(x, 16, 16, SW - 32, SH - 32, 14); x.stroke();
   x.save(); if (th.stitch) x.setLineDash([13, 9]); x.globalAlpha = .75; x.lineWidth = th.stitch ? 3 : 1.6; rrect(x, 27, 27, SW - 54, SH - 54, 8); x.stroke(); x.restore();
   [[16, 16], [SW - 16, 16], [16, SH - 16], [SW - 16, SH - 16]].forEach(([cx, cy]) => { x.save(); x.translate(cx, cy); x.rotate(Math.PI / 4); x.fillStyle = th.bg[0]; x.fillRect(-9, -9, 18, 18); x.strokeStyle = th.line; x.lineWidth = 2.5; x.strokeRect(-9, -9, 18, 18); x.restore(); });
-  for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++){
+  if (st.rows) for (let r = 0; r < 4; r++){
+    const px = LAY.pad, py = LAY.top + r * (CH + LAY.gap), src = st.rows[r];
+    x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 12; x.shadowOffsetY = 4;
+    x.fillStyle = src ? th.matte : (th.dark ? 'rgba(0,0,0,.28)' : 'rgba(59,42,36,.14)'); rrect(x, px, py, RW, CH, 7); x.fill(); x.restore();
+    if (src){
+      const m = 9, iw = RW - m * 2, ih = CH - m * 2, sw = src.width, sh = src.height, k = Math.max(iw / sw, ih / sh);
+      x.save(); rrect(x, px + m, py + m, iw, ih, 3); x.clip(); x.imageSmoothingQuality = 'high'; x.drawImage(src, (sw - iw / k) / 2, (sh - ih / k) / 2, iw / k, ih / k, px + m, py + m, iw, ih); x.restore();
+      x.fillStyle = th.matte; x.fillRect(px + m + iw / 2 - LINE / 2, py + m, LINE, ih);
+      x.strokeStyle = 'rgba(0,0,0,.28)'; x.lineWidth = 2; rrect(x, px + m, py + m, iw, ih, 3); x.stroke();
+    } else halfHeart(x, px + RW / 2, py + CH / 2, 1.3, 'rgba(255,255,255,.18)', 'rgba(255,255,255,.1)', 'rgba(255,255,255,.22)');
+  }
+  else for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++){
     const px = LAY.pad + c * (CW + LAY.gap), py = LAY.top + r * (CH + LAY.gap), src = (c ? st.R : st.L)[r];
     x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 12; x.shadowOffsetY = 4;
     x.fillStyle = src ? th.matte : (th.dark ? 'rgba(0,0,0,.28)' : 'rgba(59,42,36,.14)'); rrect(x, px, py, CW, CH, 7); x.fill(); x.restore();
@@ -387,11 +399,24 @@ function drawStrip(cv, st){
 }
 const todayStr = () => new Date().toLocaleDateString('ru-RU');
 
+/* ================= ряд полоски: два кадра вплотную, общий фильтр ================= */
+const LINE = 3;
+async function composeRow(L, R, fid){
+  const c = document.createElement('canvas'); c.width = RW; c.height = RH; const x = c.getContext('2d'), hw = (RW - LINE) / 2;
+  const draw = (src, dx) => { const sw = src.width || src.naturalWidth, sh = src.height || src.naturalHeight, k = Math.max(hw / sw, RH / sh); x.imageSmoothingQuality = 'high'; x.drawImage(src, (sw - hw / k) / 2, (sh - RH / k) / 2, hw / k, RH / k, dx, 0, hw, RH); };
+  x.fillStyle = '#d6cdbf'; x.fillRect(0, 0, RW, RH);
+  if (L) draw(L, 0); if (R) draw(R, hw + LINE);
+  process(c, fid, { final: true });
+  if (!L) halfHeart(x, hw / 2, RH / 2, 1.3, 'rgba(255,255,255,.35)', 'rgba(255,255,255,.2)', 'rgba(255,255,255,.4)');
+  if (!R) halfHeart(x, hw + LINE + hw / 2, RH / 2, 1.3, 'rgba(255,255,255,.35)', 'rgba(255,255,255,.2)', 'rgba(255,255,255,.4)');
+  return c;
+}
+
 /* ================= состояние ================= */
 const saved = JSON.parse(localStorage.getItem('th_prefs') || '{}');
 let poseIdx = sample(4, 16).map(i => ({ i, t: null }));
 let cfg = { mode: 'apart', frame: THEMES[saved.frame] ? saved.frame : 'classic', filter: FILTERS.some(f => f.id === saved.filter) ? saved.filter : 'warm', note: saved.note || '' };
-let invited = null, togL = [], togR = [], friend = null, friendImgs = [], mineC = [], smallPhotos = [], stream = null, token = 0, view = 'home', shareUrl = '', finalBlob = null, camOn = false;
+let rows = [null, null, null, null], mineRaw = [], rowTok = 0, invited = null, togL = [], togR = [], friend = null, friendImgs = [], mineC = [], smallPhotos = [], stream = null, token = 0, view = 'home', shareUrl = '', finalBlob = null, camOn = false;
 const savePrefs = () => localStorage.setItem('th_prefs', JSON.stringify(cfg));
 const posesOf = m => m === 'together' ? POSES_T : POSES_A;
 const together = () => !friend && !invited && cfg.mode === 'together';
@@ -401,7 +426,17 @@ const curFrame = () => friend ? friend.k : invited ? invited.k : cfg.frame;
 const curCities = () => [];
 const curNote = () => friend ? friend.n : invited ? invited.n : cfg.note;
 
-function redrawStrip(){ drawStrip($('#stripC'), { frame: curFrame(), L: friend ? friendImgs : (together() ? togL : mineC), R: friend ? mineC : (together() ? togR : []), c: curCities(), n: curNote(), date: todayStr() }); }
+function redrawStrip(){
+  drawStrip($('#stripC'), { frame: curFrame(), rows, n: curNote(), date: todayStr() });
+}
+async function rebuildRows(){
+  const my = ++rowTok;
+  const out = await Promise.all([0, 1, 2, 3].map(i => {
+    const L = together() ? togL[i] : friend ? friendImgs[i] : mineRaw[i], R = together() ? togR[i] : friend ? mineRaw[i] : null;
+    return L || R ? composeRow(L, R, cfg.filter) : null;
+  }));
+  if (my === rowTok){ rows = out; redrawStrip(); }
+}
 const setLeft = h => $('#left').innerHTML = h;
 const setShooting = on => $('#app').classList.toggle('shooting', on);
 const camFirst = on => $('#app').classList.toggle('camfirst', on);
@@ -434,11 +469,12 @@ function loop(ts){
   ctxOf(pv).drawImage(raw, 0, 0); process(pv, cfg.filter, { preview: true });
   if (view === 'check' && fcount % 4 === 0) minis.forEach(m => { ctxOf(m.c).drawImage(raw, 0, 0, m.c.width, m.c.height); process(m.c, m.id, { mini: true }); });
 }
+function grabRaw(){ const c = document.createElement('canvas'); c.width = CW; c.height = CH; drawMirror(ctxOf(c), video, CW, CH); return c; }
 function grab(){ const c = document.createElement('canvas'); c.width = CW; c.height = CH; drawMirror(ctxOf(c), video, CW, CH); process(c, cfg.filter, { final: true }); return c; }
 
 /* ================= экраны ================= */
 function showHome(keep){
-  if (!keep){ token++; stopCam(); mineC = []; togL = []; togR = []; friend = null; invited = null; friendImgs = []; history.replaceState(null, '', location.pathname + location.search); }
+  if (!keep){ token++; stopCam(); mineRaw = []; rows = [null, null, null, null]; mineC = []; togL = []; togR = []; friend = null; invited = null; friendImgs = []; history.replaceState(null, '', location.pathname + location.search); }
   view = 'home'; setShooting(false); camFirst(false); redrawStrip(); setSign(-1);
   const fn = T.frames;
   setLeft(`
@@ -464,7 +500,7 @@ function showHome(keep){
   };
   $('#dice').onclick = () => { poseIdx = sample(4, 16).map(i => ({ i, t: null })); showHome(true); };
   document.querySelectorAll('.pose input').forEach(inp => inp.oninput = () => { poseIdx[+inp.dataset.i] = { i: null, t: inp.value.trim() }; });
-  document.querySelectorAll('.frames button').forEach(b => b.onclick = () => { cfg.frame = b.dataset.c; savePrefs(); document.querySelectorAll('.frames button').forEach(x => x.classList.toggle('on', x === b)); $('#fname').textContent = fn[cfg.frame]; redrawStrip(); });
+  document.querySelectorAll('.frames:not(.bgs) button').forEach(b => b.onclick = () => { cfg.frame = b.dataset.c; savePrefs(); document.querySelectorAll('.frames:not(.bgs) button').forEach(x => x.classList.toggle('on', x === b)); $('#fname').textContent = fn[cfg.frame]; redrawStrip(); });
   const upd = () => { cfg.note = $('#note').value.trim(); savePrefs(); redrawStrip(); };
   $('#note').oninput = upd;
   document.querySelectorAll('.modes button').forEach(b => b.onclick = () => { if (cfg.mode === b.dataset.m) return; cfg.mode = b.dataset.m; savePrefs(); poseIdx = sample(4, 16).map(i => ({ i, t: null })); togL = []; togR = []; mineC = []; showHome(true); });
@@ -479,7 +515,7 @@ function showHome(keep){
 }
 
 async function loadHalf(text, errEl){
-  try{ friend = parseCode(text); friendImgs = await Promise.all(friend.a.map(loadImg)); if (FILTERS.some(f => f.id === friend.f)) cfg.filter = friend.f; history.replaceState(null, '', location.pathname + location.search); showWait(); }
+  try{ friend = parseCode(text); friendImgs = await Promise.all(friend.a.map(loadImg)); if (FILTERS.some(f => f.id === friend.f)) cfg.filter = friend.f; history.replaceState(null, '', location.pathname + location.search); mineRaw = []; showWait(); rebuildRows(); }
   catch(_){ friend = null; if (errEl) errEl.textContent = t('badFile'); }
 }
 function showGet(){
@@ -500,7 +536,7 @@ function showInvited(){
 }
 
 function showWait(){
-  token++; stopCam(); mineC = []; view = 'wait'; setShooting(false); camFirst(false); redrawStrip(); setSign(-1);
+  token++; stopCam(); mineC = []; mineRaw = []; view = 'wait'; setShooting(false); camFirst(false); redrawStrip(); setSign(-1);
   setLeft(`<h1>${t('waitH')}</h1><p class="sub">${t('waitP')}</p>
     ${friend.n ? `<div class="memo">${esc(friend.n)}</div>` : ''}
     <div class="row"><button class="btn" id="go">${t('open')}</button></div>`);
@@ -508,7 +544,7 @@ function showWait(){
 }
 
 async function goCheck(){
-  ensureAudio(); const my = ++token; view = 'check'; mineC = []; togL = []; togR = []; smallPhotos = []; setShooting(false); camFirst(true); redrawStrip(); setSign(-1);
+  ensureAudio(); const my = ++token; view = 'check'; if (!friend) rows = [null, null, null, null]; mineRaw = []; mineC = []; togL = []; togR = []; smallPhotos = []; setShooting(false); camFirst(true); redrawStrip(); setSign(-1);
   setLeft(`<h1>${t('filterH')}</h1><p class="sub">${t('allow')}</p>`);
   try{ await startCam(); }
   catch(e){
@@ -524,13 +560,13 @@ function showCheck(){
     <div class="sect"><div class="filters">${FILTERS.map(f => `<button class="fbtn ${f.id === cfg.filter ? 'on' : ''}" data-f="${f.id}"><canvas width="120" height="90"></canvas>${T.filters[f.id]}</button>`).join('')}</div></div>
     <div class="row"><button class="btn" id="go">${t('shoot')}</button></div>`);
   minis = [...document.querySelectorAll('.fbtn')].map(b => ({ id: b.dataset.f, c: b.querySelector('canvas') }));
-  document.querySelectorAll('.fbtn').forEach(b => b.onclick = () => { cfg.filter = b.dataset.f; savePrefs(); document.querySelectorAll('.fbtn').forEach(x => x.classList.toggle('on', x === b)); });
+  document.querySelectorAll('.fbtn').forEach(b => b.onclick = () => { cfg.filter = b.dataset.f; savePrefs(); document.querySelectorAll('.fbtn').forEach(x => x.classList.toggle('on', x === b)); if (friend) rebuildRows(); });
   $('#go').onclick = startShoot;
 }
 
 function showReady(keep){
   view = 'ready'; stopCam(); setShooting(false); camFirst(false); redrawStrip(); setSign(-1);
-  if (!keep || !shareUrl) shareUrl = location.href.split('#')[0] + '#b=' + b64enc({ p: activePrompts(), a: smallPhotos, f: cfg.filter, k: curFrame(), n: curNote() });
+  if (!keep || !shareUrl) shareUrl = location.href.split('#')[0] + '#b=' + b64enc({ v: 2, p: activePrompts(), a: smallPhotos, f: cfg.filter, k: curFrame(), n: curNote() });
   const code = shareUrl.split('#b=')[1], getUrl = location.href.split('#')[0] + '#get';
   setLeft(invited
     ? `<h1>${t('invDoneH')}</h1><p class="sub">${t('invDoneP')}</p>
@@ -557,11 +593,11 @@ b=${code}
 /* ================= съёмка ================= */
 async function fly(cv, row, col){
   const g = $('#glass').getBoundingClientRect(), s = $('#stripC').getBoundingClientRect(), k = s.width / SW;
-  const tx = s.left + (LAY.pad + col * (CW + LAY.gap)) * k, ty = s.top + (LAY.top + row * (CH + LAY.gap)) * k;
+  const tx = s.left + (LAY.pad + col * RW / 2) * k, ty = s.top + (LAY.top + row * (CH + LAY.gap)) * k;
   const im = document.createElement('canvas'); im.width = cv.width; im.height = cv.height; im.getContext('2d').drawImage(cv, 0, 0);
   Object.assign(im.style, { position: 'fixed', left: g.left + 'px', top: g.top + 'px', width: g.width + 'px', height: g.height + 'px', zIndex: 20, border: '6px solid #fff', boxSizing: 'border-box', pointerEvents: 'none' });
   document.body.appendChild(im);
-  try{ await im.animate([{ left: g.left + 'px', top: g.top + 'px', width: g.width + 'px', height: g.height + 'px', transform: 'rotate(0)' }, { transform: 'rotate(-4deg)', offset: .5 }, { left: tx + 'px', top: ty + 'px', width: CW * k + 'px', height: CH * k + 'px', transform: 'rotate(0)', borderWidth: '1px' }], { duration: 780, easing: 'cubic-bezier(.3,.75,.2,1)', fill: 'forwards' }).finished; }catch(_){}
+  try{ await im.animate([{ left: g.left + 'px', top: g.top + 'px', width: g.width + 'px', height: g.height + 'px', transform: 'rotate(0)' }, { transform: 'rotate(-4deg)', offset: .5 }, { left: tx + 'px', top: ty + 'px', width: RW / 2 * k + 'px', height: CH * k + 'px', transform: 'rotate(0)', borderWidth: '1px' }], { duration: 780, easing: 'cubic-bezier(.3,.75,.2,1)', fill: 'forwards' }).finished; }catch(_){}
   im.remove();
 }
 function poseList(i){
@@ -581,23 +617,23 @@ async function startShoot(){
     for (let n = 3; n >= 1; n--){ cnt.innerHTML = `<b>${n}</b>`; beep(n === 1 ? 1175 : 880); await sleep(1000); if (my !== token) return; }
     cnt.innerHTML = '';
     fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); shutter();
-    const full = grab();
-    const sc = document.createElement('canvas'); sc.width = LW; sc.height = LH; sc.getContext('2d').drawImage(full, 0, 0, LW, LH);
-    smallPhotos.push(sc.toDataURL('image/jpeg', .5).split(',')[1]);
+    const raw = grabRaw(); mineRaw[i] = raw;
+    if (!friend) smallPhotos.push(raw.toDataURL('image/jpeg', .82).split(',')[1]);
+    const rowP = composeRow(friend ? friendImgs[i] : raw, friend ? raw : null, cfg.filter);
     await sleep(160);
-    await fly(full, i, col); mineC.push(full); redrawStrip();
+    await fly(raw, i, col); rows[i] = await rowP; redrawStrip();
     await sleep(300);
   }
   if (my !== token) return;
   setLeft(`<h1>4 / 4</h1>${poseList(4)}`); setSign(-1);
   setShooting(false); stopCam(); await sleep(700);
   if (my !== token) return;
-  if (friend) finish({ frame: friend.k, L: friendImgs, R: mineC, n: friend.n }); else showReady();
+  if (friend) finish({ frame: friend.k, rows: rows.slice(), n: friend.n }); else showReady();
 }
 
 /* ================= финал: полоска выходит из щели ================= */
 async function shootTogether(my){
-  togL = []; togR = []; redrawStrip(); const cnt = $('#count'), fl = $('#flashEl');
+  togL = []; togR = []; rows = [null, null, null, null]; redrawStrip(); const cnt = $('#count'), fl = $('#flashEl');
   for (let i = 0; i < 4; i++) for (let c = 0; c < 2; c++){
     if (my !== token) return;
     setLeft(`<h1>${i + 1} / 4</h1>${poseList(i)}`);
@@ -605,14 +641,14 @@ async function shootTogether(my){
     await sleep(prep - 3000); if (my !== token) return;
     for (let n = 3; n >= 1; n--){ cnt.innerHTML = `<b>${n}</b>`; beep(n === 1 ? 1175 : 880); await sleep(1000); if (my !== token) return; }
     cnt.innerHTML = ''; fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); shutter();
-    const full = grab(); await sleep(160);
-    await fly(full, i, c); (c ? togR : togL).push(full); redrawStrip();
+    const raw = grabRaw(); (c ? togR : togL)[i] = raw; const rowP = composeRow(togL[i], togR[i] || null, cfg.filter); await sleep(160);
+    await fly(raw, i, c); rows[i] = await rowP; redrawStrip();
     await sleep(300);
   }
   if (my !== token) return;
   setLeft(`<h1>4 / 4</h1>${poseList(4)}`); setSign(-1); setShooting(false); stopCam(); await sleep(700);
   if (my !== token) return;
-  finish({ frame: cfg.frame, L: togL, R: togR, n: cfg.note });
+  finish({ frame: cfg.frame, rows: rows.slice(), n: cfg.note });
 }
 async function finish(st){
   const c = document.createElement('canvas'); drawStrip(c, { ...st, c: [], date: todayStr() });
