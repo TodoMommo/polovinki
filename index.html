@@ -307,7 +307,7 @@ const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onlo
 function b64enc(o){ const by = new TextEncoder().encode(JSON.stringify(o)); let s = ''; by.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 function b64dec(s){ s = s.trim().replace(/-/g,'+').replace(/_/g,'/'); while (s.length % 4) s += '='; return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)))); }
 function parseCode(text){
-  const m = text.match(/[#?&]b=([A-Za-z0-9_\-]+)/); const d = b64dec(m ? m[1] : text);
+  const m = text.match(/(?:^|[#?&\s])b=([A-Za-z0-9_\-]+)/); const d = b64dec(m ? m[1] : text);
   if (!d || !Array.isArray(d.a) || d.a.length !== 4) throw 0;
   d.a = d.a.map(x => x.startsWith('data:') ? x : 'data:image/jpeg;base64,' + x); return d;
 }
@@ -540,7 +540,12 @@ function showReady(keep){
     <p class="small"><button class="link" id="linkBtn" style="font-size:12px">${t('pageLink')}</button></p>`);
   $('#retake').onclick = goCheck;
   $('#send').onclick = async () => {
-    const f = new File([code], 'polovinka.txt', { type: 'text/plain' });
+    const f = new File([`Это половинка фотополоски ♡
+Открой ссылку и выбери этот файл:
+${getUrl}
+
+b=${code}
+`], 'polovinka.txt', { type: 'text/plain' });
     if (touch() && navigator.canShare && navigator.canShare({ files: [f] })){ try{ await navigator.share({ files: [f], text: T.shareText + ' ' + getUrl }); return; }catch(e){ if (e && e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = 'polovinka.txt'; document.body.appendChild(a); a.click(); a.remove();
   };
